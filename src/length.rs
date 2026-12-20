@@ -1,173 +1,130 @@
-//! The value, its parser, and the context resolution needs.
+//! The value, its resolution against a context, and its formatting.
 
 use std::fmt;
-use std::str::FromStr;
 
+use crate::context::{Context, ResolveError};
 use crate::unit::Unit;
 
+/// A finite number with a design-token unit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Length {
     value: f32,
     unit: Unit,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ParseError {
-    Empty,
-    BadNumber(String),
-    BadUnit(String),
-    NonFinite(String),
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "empty length"),
-            ParseError::BadNumber(token) => write!(f, "`{token}` is not a number"),
-            ParseError::BadUnit(unit) => write!(f, "`{unit}` is not a known unit"),
-            ParseError::NonFinite(token) => write!(f, "`{token}` is not finite"),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ResolveError {
-    MissingBasis,
-}
-
-impl fmt::Display for ResolveError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ResolveError::MissingBasis => {
-                write!(f, "a percentage needs a basis to resolve against")
-            }
-        }
-    }
-}
-
-impl std::error::Error for ResolveError {}
-
-/// What resolution needs: the font size `em` refers to, the root size `rem`
-/// refers to, and the basis `%` measures against.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Context {
-    pub font_size: f32,
-    pub root_font_size: f32,
-    pub basis: Option<f32>,
-}
-
-impl Context {
-    /// A context with the two font sizes and no basis.
-    pub fn new(font_size: f32, root_font_size: f32) -> Self {
-        Context {
-            font_size,
-            root_font_size,
-            basis: None,
-        }
-    }
-
-    /// The same context, with a basis for percentages.
-    pub fn with_basis(self, basis: f32) -> Self {
-        Context {
-            basis: Some(basis),
-            ..self
-        }
-    }
-}
-
 impl Length {
     /// A length, rejecting values that can never be measured.
-    pub fn new(value: f32, unit: Unit) -> Result<Self, ParseError> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::ParseError::NonFinite`] when `value` is NaN or
+    /// infinite.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tokens_length::{Length, Unit};
+    ///
+    /// let length = Length::new(1.5, Unit::Rem)?;
+    /// assert_eq!(length.value(), 1.5);
+    /// assert_eq!(length.unit(), Unit::Rem);
+    ///
+    /// assert!(Length::new(f32::NAN, Unit::Px).is_err());
+    /// # Ok::<(), tokens_length::ParseError>(())
+    /// ```
+    pub fn new(value: f32, unit: Unit) -> Result<Self, crate::parse::ParseError> {
         if !value.is_finite() {
-            return Err(ParseError::NonFinite(value.to_string()));
+            return Err(crate::parse::ParseError::NonFinite(value.to_string()));
         }
+
         Ok(Length { value, unit })
     }
 
-    pub fn px(value: f32) -> Result<Self, ParseError> {
+    /// A pixel length, rejecting non-finite values.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::ParseError::NonFinite`] when `value` is NaN or
+    /// infinite.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tokens_length::Length;
+    ///
+    /// let length = Length::px(12.0)?;
+    /// assert_eq!(length.to_string(), "12px");
+    /// # Ok::<(), tokens_length::ParseError>(())
+    /// ```
+    pub fn px(value: f32) -> Result<Self, crate::parse::ParseError> {
         Length::new(value, Unit::Px)
     }
 
+    /// The numeric part of the length.
     pub fn value(self) -> f32 {
         self.value
     }
 
+    /// The unit of the length.
     pub fn unit(self) -> Unit {
         self.unit
     }
 
+    /// Whether the numeric part is zero.
     pub fn is_zero(self) -> bool {
         self.value == 0.0
     }
 
-    /// Pixels, against the sizes the context carries.
+    /// Resolves the length against the sizes and basis in `context`.
     ///
-    /// A percentage without a basis is an error, never a silent `0`.
+    /// # Errors
+    ///
+    /// A percentage without a basis returns [`ResolveError::MissingBasis`],
+    /// never a silent `0`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tokens_length::{Context, Length};
+    ///
+    /// let context = Context::new(16.0, 20.0)?.with_basis(320.0)?;
+    /// assert_eq!(Length::parse("2em")?.resolve(&context)?, 32.0);
+    /// assert_eq!(Length::parse("50%")?.resolve(&context)?, 160.0);
+    ///
+    /// let no_basis = Context::new(16.0, 20.0)?;
+    /// assert!(Length::parse("50%")?.resolve(&no_basis).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn resolve(self, context: &Context) -> Result<f32, ResolveError> {
         match self.unit {
             Unit::Px | Unit::Number => Ok(self.value),
-            Unit::Em => Ok(self.value * context.font_size),
-            Unit::Rem => Ok(self.value * context.root_font_size),
+            Unit::Em => Ok(self.value * context.font_size()),
+            Unit::Rem => Ok(self.value * context.root_font_size()),
             Unit::Percent => context
-                .basis
+                .basis()
                 .map(|basis| self.value / 100.0 * basis)
                 .ok_or(ResolveError::MissingBasis),
         }
-    }
-
-    pub fn parse(input: &str) -> Result<Length, ParseError> {
-        let text = input.trim();
-        if text.is_empty() {
-            return Err(ParseError::Empty);
-        }
-        // Match the longest known suffix first, so `1rem` never reads as `1r` +
-        // `em`, and an exponent (`1e3px`) stays part of the number.
-        for suffix in ["rem", "px", "em", "%"] {
-            if let Some(number) = text.strip_suffix(suffix) {
-                let value: f32 = number
-                    .parse()
-                    .map_err(|_| ParseError::BadNumber(number.to_string()))?;
-                let unit = Unit::from_suffix(suffix).expect("known suffix");
-                return Length::new(value, unit);
-            }
-        }
-        // A trailing non-numeric run is an unknown unit, and saying so is more
-        // useful than "not a number".
-        let boundary = text
-            .rfind(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
-            .map(|index| index + 1)
-            .unwrap_or(0);
-        if let Some(unit) = text.get(boundary..).filter(|unit| !unit.is_empty()) {
-            return Err(ParseError::BadUnit(unit.to_string()));
-        }
-        let value: f32 = text
-            .parse()
-            .map_err(|_| ParseError::BadNumber(text.to_string()))?;
-        Length::new(value, Unit::Number)
     }
 }
 
 impl fmt::Display for Length {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut number = format!("{}", self.value);
-        if number.contains('.') {
-            number = number
-                .trim_end_matches('0')
-                .trim_end_matches('.')
-                .to_string();
-        }
-        write!(f, "{number}{}", self.unit.suffix())
+        write!(f, "{}{}", format_number(self.value), self.unit.suffix())
     }
 }
 
-impl FromStr for Length {
-    type Err = ParseError;
+fn format_number(value: f32) -> String {
+    let number = format!("{value}");
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Length::parse(s)
+    if !number.contains('.') {
+        return number;
     }
+
+    number
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
 }
 
 #[cfg(test)]

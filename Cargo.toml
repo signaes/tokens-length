@@ -2,12 +2,21 @@
 name = "tokens-length"
 version = "0.1.0"
 edition = "2024"
+resolver = "3"
 rust-version = "1.99.1"
 description = "Length values for design tokens: px, em, rem, percent and numbers, resolved only against an explicit context."
 authors = ["Thiago Oliveira <thiago@quiescente.com>"]
 license = "MIT"
-repository = "https://forgejo.quiescente.com/Quiescente/tokens-length"
+repository = "https://github.com/signaes/tokens-length"
 keywords = ["design-tokens", "css"]
 categories = ["parsing"]
+exclude = [
+    ".github",
+    ".githooks",
+    "AGENTS.md",
+    "check.sh",
+    "principles.lock",
+    "trailchart",
+]
 
 [dependencies]
