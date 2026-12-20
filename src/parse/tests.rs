@@ -30,11 +30,27 @@ fn parses_every_unit_a_token_file_uses() {
         ("5.", 5.0, Unit::Number),
         ("1e3px", 1000.0, Unit::Px),
         ("1E3", 1000.0, Unit::Number),
+        ("1e-3rem", 1e-3, Unit::Rem),
     ];
     for (input, value, unit) in cases {
         let length = parsed(input);
         assert_eq!((length.value(), length.unit()), (*value, *unit), "{input}");
     }
+}
+
+#[test]
+fn parses_and_formats_every_css_length_unit() {
+    for unit in Unit::SUFFIXED {
+        let input = format!("1.5{}", unit.suffix());
+        let length = parsed(&input);
+        assert_eq!(length.unit(), unit, "{input}");
+        assert_eq!(length.to_string(), input);
+        assert_eq!(parsed(&length.to_string()), length, "{input}");
+    }
+
+    let number = parsed("1.5");
+    assert_eq!(number.unit(), Unit::Number);
+    assert_eq!(number.to_string(), "1.5");
 }
 
 #[test]
@@ -50,7 +66,7 @@ fn bad_input_is_an_error() {
         ("   ", ParseError::Empty),
         ("px", ParseError::BadNumber("".into())),
         ("-px", ParseError::BadNumber("-".into())),
-        ("12pt", ParseError::BadUnit("pt".into())),
+        ("12pz", ParseError::BadUnit("pz".into())),
         ("abc", ParseError::BadUnit("abc".into())),
         ("1e", ParseError::BadUnit("e".into())),
         ("+", ParseError::BadNumber("+".into())),
@@ -60,6 +76,10 @@ fn bad_input_is_an_error() {
         ("1e999px", ParseError::NonFinite("inf".into())),
         ("1e999", ParseError::NonFinite("inf".into())),
         ("NaNpx", ParseError::NonFinite("NaN".into())),
+        ("é", ParseError::BadUnit("é".into())),
+        ("12é", ParseError::BadUnit("é".into())),
+        ("12µpx", ParseError::BadNumber("12µ".into())),
+        ("😀", ParseError::BadUnit("😀".into())),
     ];
     for (input, want) in cases {
         assert_eq!(parse_error(input), *want, "{input}");

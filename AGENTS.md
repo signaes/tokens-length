@@ -1,12 +1,16 @@
 # Agent instructions for `tokens-length`
 
-Length values for design tokens. A `Length` is a number with a unit — `px`, `em`,
-`rem`, `%`, and a unitless number — parsed from the strings a design system
-contains, and resolved only when a context is supplied.
+CSS length values for design tokens and CSS values. A `Length` is a number with
+a CSS length unit — absolute, font-relative, viewport, container, grid flex
+(`fr`), percent, or unitless number — parsed from token strings and resolved
+only when a context is supplied.
 
-Resolution is explicit by design: an `em` needs a font size, a `rem` a root size,
-a `%` a basis. There is no ambient context and no implicit default, because a
-length that resolves differently in two places is a bug that hides.
+Resolution is explicit by design: absolute units resolve deterministically to
+pixels; an `em` needs a font size, a `rem` a root size, a `%` a basis. There is
+no ambient context and no implicit default, because a length that resolves
+differently in two places is a bug that hides. Units needing font metrics,
+viewport or container dimensions, or `fr`, return a typed `ResolveError` naming
+the missing context or unit rather than guessing.
 
 <!-- principles:begin general -->
 ## Principles: general
@@ -190,11 +194,17 @@ one.
 
 ## Rules specific to this crate
 
-- A `Length` never resolves without a context; `resolve(ctx)` takes the basis it
-  needs and returns an error when that basis is missing.
+- A `Length` never resolves without a context; `resolve(ctx)` uses explicit
+  context values and returns a typed error when the required context is
+  missing. Absolute units resolve deterministically; metric-dependent units
+  never fall back to pixels or zero.
 - No implicit unit conversion. `0` is a number, not a length; document the choice
   in the type, do not paper over it.
 - Percentages resolve against an explicit basis, never against "the parent".
+- `Unit` is `#[non_exhaustive]`; `Unit::from_suffix` is the public longest-first
+  suffix parser and `Unit::suffix` is the formatter. `Percent` maps to mrk-css
+  `LengthUnit::Percentage` / `Length::pct`; `In` maps to `Length::inches`; `Fr`
+  is accepted as a grid flex unit and is not resolvable as a length.
 - `NaN` and infinite values are rejected at construction.
 
 ## Layout

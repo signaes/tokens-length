@@ -14,20 +14,6 @@ fn length(value: f32, unit: Unit) -> Length {
     }
 }
 
-fn context(font_size: f32, root_font_size: f32) -> Context {
-    match Context::new(font_size, root_font_size) {
-        Ok(context) => context,
-        Err(err) => panic!("{font_size} {root_font_size}: {err}"),
-    }
-}
-
-fn resolved(length: Length, context: &Context) -> f32 {
-    match length.resolve(context) {
-        Ok(value) => value,
-        Err(err) => panic!("{length}: {err}"),
-    }
-}
-
 #[test]
 fn constructors_and_accessors_preserve_value_and_unit() {
     let from_px = match Length::px(12.0) {
@@ -49,33 +35,6 @@ fn constructors_and_accessors_preserve_value_and_unit() {
 }
 
 #[test]
-fn resolution_uses_the_context_it_is_given() {
-    let context = match context(16.0, 20.0).with_basis(400.0) {
-        Ok(context) => context,
-        Err(err) => panic!("{err}"),
-    };
-    let cases: &[(&str, f32)] = &[
-        ("12px", 12.0),
-        ("2em", 32.0),
-        ("2rem", 40.0),
-        ("50%", 200.0),
-        ("3", 3.0),
-    ];
-    for (input, want) in cases {
-        assert_eq!(resolved(parsed(input), &context), *want, "{input}");
-    }
-}
-
-#[test]
-fn a_percentage_without_a_basis_is_an_error() {
-    let context = context(16.0, 20.0);
-    assert_eq!(
-        parsed("50%").resolve(&context),
-        Err(ResolveError::MissingBasis)
-    );
-}
-
-#[test]
 fn formatting_round_trips_for_every_unit_and_extreme_values() {
     let cases = [
         parsed("12px"),
@@ -83,6 +42,9 @@ fn formatting_round_trips_for_every_unit_and_extreme_values() {
         parsed("50%"),
         parsed("-8px"),
         parsed("1.2em"),
+        parsed("1in"),
+        parsed("2fr"),
+        parsed("1cqw"),
         parsed("0"),
         parsed("0.5"),
         length(f32::MAX, Unit::Px),

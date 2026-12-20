@@ -1,4 +1,5 @@
 use super::*;
+use crate::ContextError;
 
 fn context(font_size: f32, root_font_size: f32) -> Context {
     Context::new(font_size, root_font_size).unwrap_or_else(|err| panic!("{err}"))
@@ -54,33 +55,4 @@ fn non_finite_context_values_are_rejected() {
         plain.with_basis(f32::NEG_INFINITY),
         Err(ContextError::NonFiniteBasis("-inf".into()))
     );
-}
-
-#[test]
-fn resolve_error_display_explains_the_missing_basis() {
-    assert_eq!(
-        ResolveError::MissingBasis.to_string(),
-        "a percentage needs a basis to resolve against"
-    );
-}
-
-#[test]
-fn context_error_display_names_the_field_and_value() {
-    let cases: &[(ContextError, &str)] = &[
-        (
-            ContextError::NonFiniteFontSize("NaN".into()),
-            "font size `NaN` is not finite",
-        ),
-        (
-            ContextError::NonFiniteRootFontSize("inf".into()),
-            "root font size `inf` is not finite",
-        ),
-        (
-            ContextError::NonFiniteBasis("-inf".into()),
-            "percentage basis `-inf` is not finite",
-        ),
-    ];
-    for (error, want) in cases {
-        assert_eq!(error.to_string(), *want);
-    }
 }

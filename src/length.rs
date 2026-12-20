@@ -2,7 +2,6 @@
 
 use std::fmt;
 
-use crate::context::{Context, ResolveError};
 use crate::unit::Unit;
 
 /// A finite number with a design-token unit.
@@ -73,38 +72,6 @@ impl Length {
     /// Whether the numeric part is zero.
     pub fn is_zero(self) -> bool {
         self.value == 0.0
-    }
-
-    /// Resolves the length against the sizes and basis in `context`.
-    ///
-    /// # Errors
-    ///
-    /// A percentage without a basis returns [`ResolveError::MissingBasis`],
-    /// never a silent `0`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tokens_length::{Context, Length};
-    ///
-    /// let context = Context::new(16.0, 20.0)?.with_basis(320.0)?;
-    /// assert_eq!(Length::parse("2em")?.resolve(&context)?, 32.0);
-    /// assert_eq!(Length::parse("50%")?.resolve(&context)?, 160.0);
-    ///
-    /// let no_basis = Context::new(16.0, 20.0)?;
-    /// assert!(Length::parse("50%")?.resolve(&no_basis).is_err());
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    pub fn resolve(self, context: &Context) -> Result<f32, ResolveError> {
-        match self.unit {
-            Unit::Px | Unit::Number => Ok(self.value),
-            Unit::Em => Ok(self.value * context.font_size()),
-            Unit::Rem => Ok(self.value * context.root_font_size()),
-            Unit::Percent => context
-                .basis()
-                .map(|basis| self.value / 100.0 * basis)
-                .ok_or(ResolveError::MissingBasis),
-        }
     }
 }
 

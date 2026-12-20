@@ -1,60 +1,15 @@
 //! What resolution needs: the sizes and basis a length refers to.
 
-use std::fmt;
-
-/// Why a length could not be resolved against a context.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ResolveError {
-    /// A percentage was resolved against a context without a basis.
-    MissingBasis,
-}
-
-impl fmt::Display for ResolveError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ResolveError::MissingBasis => {
-                write!(f, "a percentage needs a basis to resolve against")
-            }
-        }
-    }
-}
-
-impl std::error::Error for ResolveError {}
-
-/// A context value that cannot be used for resolution.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ContextError {
-    /// The font size is not finite.
-    NonFiniteFontSize(String),
-    /// The root font size is not finite.
-    NonFiniteRootFontSize(String),
-    /// The percentage basis is not finite.
-    NonFiniteBasis(String),
-}
-
-impl fmt::Display for ContextError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ContextError::NonFiniteFontSize(value) => {
-                write!(f, "font size `{value}` is not finite")
-            }
-            ContextError::NonFiniteRootFontSize(value) => {
-                write!(f, "root font size `{value}` is not finite")
-            }
-            ContextError::NonFiniteBasis(value) => {
-                write!(f, "percentage basis `{value}` is not finite")
-            }
-        }
-    }
-}
-
-impl std::error::Error for ContextError {}
+use crate::error::ContextError;
 
 /// What resolution needs: the font size `em` refers to, the root size `rem`
 /// refers to, and the basis `%` measures against.
 ///
 /// Zero and negative finite values are accepted; the caller decides whether
 /// they are meaningful. Non-finite values are rejected at construction.
+/// Absolute units resolve without a context; units needing font metrics,
+/// viewport or container dimensions return typed resolution errors instead of
+/// extending this context with implicit defaults.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Context {
     font_size: f32,

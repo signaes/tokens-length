@@ -52,7 +52,7 @@ impl Length {
     /// let length = Length::parse("1.5rem")?;
     /// assert_eq!((length.value(), length.unit()), (1.5, Unit::Rem));
     ///
-    /// assert_eq!(Length::parse("12pt"), Err(tokens_length::ParseError::BadUnit("pt".into())));
+    /// assert_eq!(Length::parse("12xyz"), Err(tokens_length::ParseError::BadUnit("xyz".into())));
     /// # Ok::<(), tokens_length::ParseError>(())
     /// ```
     pub fn parse(input: &str) -> Result<Length, ParseError> {
